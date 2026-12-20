@@ -1,17 +1,16 @@
 from __future__ import annotations
 
-from enum import StrEnum
 import re
-from dataclasses import dataclass, field
 import time
-from typing import Any, Literal
 import uuid
+from dataclasses import dataclass, field
+from enum import StrEnum
+from typing import Any
 
 from src.agent.events import EventBus
 from src.agent.roles import ExtractedMemory, Extractor
-from src.agent.roles.compressor import CompressedMemory, Compressor
+from src.agent.roles.compressor import Compressor
 from src.agent.schema import Artifact
-
 
 _WHITESPACE_RE = re.compile(r"\s+")
 _REPEAT_LINE_RE = re.compile(r"^(.*?)(?:\n\1)+$", re.MULTILINE)

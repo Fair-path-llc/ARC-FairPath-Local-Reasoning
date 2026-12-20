@@ -1,9 +1,8 @@
 import os
 from pathlib import Path
-from dotenv import load_dotenv
 from typing import TypeVar
 
-load_dotenv(Path(".env"), override=False)
+from dotenv import load_dotenv
 
 T = TypeVar("T")
 
@@ -13,6 +12,45 @@ def get_env(key: str, default: T) -> str | T:
     Return an environment variable or a default value.
     """
     return os.getenv(key, default)
+
+
+_TRUE = {"1", "true", "yes", "on", "y", "t"}
+_FALSE = {"0", "false", "no", "off", "n", "f", ""}
+
+
+def get_bool(key: str, default: bool) -> bool:
+    """Read a boolean environment variable.
+
+    ``os.getenv`` always returns a string, and every non-empty string is
+    truthy -- so ``LOG_CONSOLE="False"`` used to enable console logging.
+    This parses the usual spellings instead, falling back to *default*.
+    """
+    raw = os.getenv(key)
+
+    if raw is None:
+        return default
+
+    value = raw.strip().lower()
+
+    if value in _TRUE:
+        return True
+    if value in _FALSE:
+        return False
+
+    return default
+
+
+def get_int(key: str, default: int) -> int:
+    """Read an integer environment variable, falling back to *default*."""
+    raw = os.getenv(key)
+
+    if raw is None:
+        return default
+
+    try:
+        return int(str(raw).strip())
+    except (TypeError, ValueError):
+        return default
 
 
 def get_env_keys(env_file: str | Path = ".env") -> dict[str, str]:
@@ -39,6 +77,28 @@ def path(p: str | Path) -> Path:
 
 
 ENV_PATH = path("~/arc/.env")
+
+
+def _load_env_files() -> None:
+    """Load ``~/arc/.env`` and then a project-local ``.env``.
+
+    The doctor command repairs ``~/arc/.env``, but this module previously
+    loaded only ``./.env`` relative to the working directory -- so the file
+    doctor wrote was never actually read. Real environment variables keep
+    precedence (``override=False``).
+    """
+    candidates = [ENV_PATH]
+
+    local = Path(".env")
+    if local.exists() and local.resolve() != ENV_PATH.resolve():
+        candidates.append(local)
+
+    for candidate in candidates:
+        if candidate.exists():
+            load_dotenv(candidate, override=False)
+
+
+_load_env_files()
 
 DEFAULT_DOT_ENV = {
     "ARC_DIR": "~/arc",
@@ -75,11 +135,11 @@ HF_TOKEN = get_env("HF_TOKEN", None)
 # Logging
 LOG_LEVEL = get_env("LOG_LEVEL", _DEV["LOG_LEVEL"])
 LOG_FILE = path(get_env("LOG_FILE", _DEV["LOG_FILE"]))  # pyright: ignore[reportArgumentType]
-LOG_CONSOLE = get_env("LOG_CONSOLE", _DEV["LOG_CONSOLE"])
-LOG_JSON = get_env("LOG_JSON", _DEV["LOG_JSON"])
-LOG_ROTATE = get_env("LOG_ROTATE", _DEV["LOG_ROTATE"])
-LOG_MAX_BYTES = get_env("LOG_MAX_BYTES", _DEV["LOG_MAX_BYTES"])
-LOG_BACKUP_COUNT = get_env("LOG_BACKUP_COUNT", _DEV["LOG_BACKUP_COUNT"])
+LOG_CONSOLE = get_bool("LOG_CONSOLE", bool(_DEV["LOG_CONSOLE"]))
+LOG_JSON = get_bool("LOG_JSON", bool(_DEV["LOG_JSON"]))
+LOG_ROTATE = get_bool("LOG_ROTATE", bool(_DEV["LOG_ROTATE"]))
+LOG_MAX_BYTES = get_int("LOG_MAX_BYTES", int(_DEV["LOG_MAX_BYTES"]))
+LOG_BACKUP_COUNT = get_int("LOG_BACKUP_COUNT", int(_DEV["LOG_BACKUP_COUNT"]))
 
 
 # Permissions
@@ -87,23 +147,33 @@ SANDBOX_ALLOW = get_env("SANDBOX_ALLOW", _DEV["SANDBOX_ALLOW"])
 SANDBOX_CONFIRM = get_env("SANDBOX_CONFIRM", _DEV["SANDBOX_CONFIRM"])
 
 # Agent Runtime
-EXTRACTOR_INPUT_TOKEN_THRESHOLD = get_env(
-    "EXTRACTOR_INPUT_TOKEN_THRESHOLD", _DEV["EXTRACTOR_INPUT_TOKEN_THRESHOLD"]
+EXTRACTOR_INPUT_TOKEN_THRESHOLD = get_int(
+    "EXTRACTOR_INPUT_TOKEN_THRESHOLD", int(_DEV["EXTRACTOR_INPUT_TOKEN_THRESHOLD"])
 )
 
 
-def workspcae_path(_path: str | None = None) -> Path:
-    """Return the Agent-Workspace-Path if a path is provided the full resolved is returned."""
+def workspace_path(_path: str | None = None) -> Path:
+    """Return the agent workspace directory.
 
-    _w_space = path(AGENT_WORKSPACE)  # pyright: ignore[reportArgumentType]
+    When *_path* is given it is resolved inside the workspace and rejected if
+    it escapes it. The original version tested the module-level ``path``
+    function for truthiness instead of ``_path``, so a sub-path was always
+    resolved (``Path(None)``) and the escape guard never ran.
+    """
+
+    _w_space = Path(AGENT_WORKSPACE).expanduser().resolve()
     _w_space.mkdir(parents=True, exist_ok=True)
 
-    full = _w_space
+    if _path is None:
+        return _w_space
 
-    if path:
-        full = (_w_space / Path(_path)).resolve()  # pyright: ignore[reportArgumentType]
+    full = (_w_space / Path(_path).expanduser()).resolve()
 
-        if not str(full).startswith(str(_w_space)):
-            raise Exception("Path escape blocked")
+    if not full.is_relative_to(_w_space):
+        raise ValueError(f"Path escape blocked: {_path!r} escapes {_w_space}")
 
     return full
+
+
+# Backwards-compatible alias for the historical misspelling.
+workspcae_path = workspace_path

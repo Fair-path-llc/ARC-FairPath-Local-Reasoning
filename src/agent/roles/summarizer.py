@@ -1,6 +1,7 @@
 from dataclasses import dataclass
-from src.llama_runtime import LlamaRuntime
-from src.types import BaseRole
+
+from src.agent.llama_runtime import LlamaRuntime
+from src.agent.types import BaseRole
 
 MEMORY_SUMMARY_PROMPT = """
 ROLE: memory compressor

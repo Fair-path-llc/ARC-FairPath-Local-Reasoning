@@ -1,9 +1,9 @@
 from __future__ import annotations
 
-from dataclasses import dataclass, field
-from typing import Any, Callable, get_args, get_origin, get_type_hints
 import inspect
 import re
+from dataclasses import dataclass, field
+from typing import Any, Callable, get_args, get_origin, get_type_hints
 
 
 def _type_to_str(tp: Any) -> str:

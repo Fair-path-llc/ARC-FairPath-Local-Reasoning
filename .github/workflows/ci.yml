@@ -1,0 +1,111 @@
+name: CI
+
+on:
+  push:
+    branches: ["main", "arena/**", "develop"]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  COLUMNS: "120"
+
+jobs:
+  lint:
+    name: Lint (ruff)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install ruff
+        run: python -m pip install --upgrade pip ruff
+      - name: ruff check
+        run: |
+          set +e
+          ruff check src cli.py tools > /tmp/lint.log 2>&1
+          status=$?
+          cat /tmp/lint.log
+          if [ $status -ne 0 ]; then
+            # Surface the failure as an annotation: full logs are not always
+            # retrievable from restricted networks, annotations are.
+            echo "::error::ruff exited $status"
+            grep -E "^[^ ].*:[0-9]+:[0-9]+:" /tmp/lint.log | while IFS= read -r line; do
+              [ -n "$line" ] && echo "::error::LINT: $line"
+            done
+          fi
+          exit $status
+      - name: ruff format --check (advisory)
+        run: ruff format --check src cli.py tools
+        continue-on-error: true
+
+  import-graph:
+    name: Import graph (no llama.cpp toolchain)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install Python-only dependencies
+        run: |
+          python -m pip install --upgrade pip
+          # llama-cpp-python is a compiled extension; tools/import_check.py
+          # stubs it so the import graph is still verifiable here.
+          pip install "typer>=0.12" rich questionary python-dotenv psutil \
+                      huggingface-hub requests beautifulsoup4 RestrictedPython
+      - name: Every module must import
+        run: |
+          set +e
+          python tools/import_check.py > /tmp/import.log 2>&1
+          status=$?
+          cat /tmp/import.log
+          if [ $status -ne 0 ]; then
+            echo "::error::import_check exited $status"
+            tail -n 20 /tmp/import.log | while IFS= read -r line; do
+              [ -n "$line" ] && echo "::error::IMPORT: $line"
+            done
+          fi
+          exit $status
+
+  test:
+    name: Tests (Python ${{ matrix.python-version }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Install test dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install "typer>=0.12" rich questionary python-dotenv psutil \
+                      huggingface-hub requests beautifulsoup4 RestrictedPython \
+                      pytest pytest-cov
+      - name: Run tests
+        env:
+          PYTHONPATH: ${{ github.workspace }}
+        run: |
+          set +e
+          python -m pytest tests -q --cov=src --cov-report=term-missing > /tmp/test.log 2>&1
+          status=$?
+          cat /tmp/test.log
+          if [ $status -ne 0 ]; then
+            echo "::error::pytest exited $status ($(wc -l < /tmp/test.log) lines)"
+            # Whole lines, not a byte slice, so the final summary survives.
+            tail -n 40 /tmp/test.log | while IFS= read -r line; do
+              [ -n "$line" ] && echo "::error::TEST: $line"
+            done
+          fi
+          exit $status

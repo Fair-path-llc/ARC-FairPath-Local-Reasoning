@@ -163,6 +163,43 @@ ARC is currently under active development.
 
 The architecture and APIs are evolving rapidly as the runtime and agent systems mature.
 
+# Development
+
+```bash
+python -m venv .venv && source .venv/bin/activate
+pip install -e ".[dev]"
+
+python -m pytest tests -q      # 117 tests, no model or compiler required
+ruff check src cli.py tests
+```
+
+`llama-cpp-python` is a compiled extension; `tests/conftest.py` stubs it, so
+the Python layers are testable without a toolchain. See
+[`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md) for setup, CI, what is verified,
+and rollback.
+
+Available CLI commands are `arc doctor` and `arc models {list,search,download,remove}`.
+The `arc run` command exists in `src/cli/commands/run` but is **not registered**
+yet, and `Agent.present()` is still a stub.
+
+## Audit status
+
+This repository is a fork of [`PauWol/ARC`](https://github.com/PauWol/ARC) and
+was unmodified relative to upstream (`ahead=0`) at the time of the
+2026-12-20 audit. That audit found the package could not be imported at all;
+the import graph, agent execution loop, tool-result contract, CLI, and
+configuration layer have since been repaired and covered by tests.
+
+See [`docs/AUDIT-2026-12-20.md`](docs/AUDIT-2026-12-20.md) for the full
+organisation-wide inventory, findings, fixes, and roadmap.
+
+Known gaps, honestly stated:
+
+- Model inference has **not** been exercised end to end against a real GGUF.
+- `Agent.present()` and `subagents.researcher.research()` are placeholders.
+- The sandbox has no adversarial test coverage.
+- `Session` and `AgentState` are two overlapping memory models awaiting consolidation.
+
 ---
 
 <div align="center">

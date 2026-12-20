@@ -8,16 +8,13 @@ from __future__ import annotations
 import asyncio
 from typing import Callable
 
-from src.llama_runtime import LlamaRuntime
-from src.subagents import Generator, GeneratedContent, GenerationKind
-from src.schema import Artifact, ToolResult
-
-from src.sandbox import (
-    run_bash as _run_bash,
-    run_python_file as _run_python_file,
-    run_python as _run_python,
-)
-from src.policy import SandboxPolicy, policy_from_env
+from src.agent.llama_runtime import LlamaRuntime
+from src.agent.policy import SandboxPolicy, policy_from_env
+from src.agent.sandbox import run_bash as _run_bash
+from src.agent.sandbox import run_python as _run_python
+from src.agent.sandbox import run_python_file as _run_python_file
+from src.agent.schema import Artifact, ToolResult
+from src.agent.subagents import GeneratedContent, GenerationKind, Generator
 
 
 def _active_policy(override: SandboxPolicy | None) -> SandboxPolicy:

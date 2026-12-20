@@ -1,13 +1,13 @@
 from dataclasses import dataclass, field
+
 from src.agent.llama_runtime import LlamaRuntime
 from src.agent.types import BaseRole
-
 from src.constants import EXTRACTOR_INPUT_TOKEN_THRESHOLD
 
 EXTRACT_PROMPT = """
 ROLE: Memory extractor
 
-TASK: 
+TASK:
 Extract the current agent state from the conversation.
 Produce a compact working memory that can be updated over time.
 

@@ -3,7 +3,8 @@ from __future__ import annotations
 import ast
 from pathlib import Path
 from typing import Any
-from src.policy import SandboxPolicy
+
+from src.agent.policy import SandboxPolicy
 
 MAX_MEMORY_MB = 256
 TIMEOUT_SECONDS = 3

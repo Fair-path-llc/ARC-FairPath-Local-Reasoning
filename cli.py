@@ -1,33 +1,12 @@
-# main.py
-import typer
-from rich.traceback import install
+"""Backwards-compatible shim for ``python cli.py``.
 
-# from src.cli.commands.run import run
-from src.cli.theme import console, arc_rule, arc_panel, arc_status
-from src.cli.commands.doctor import doctor
-from src.cli.commands.models import app as models_app
+The real entry point now lives in :mod:`src.cli.main` and is exposed as the
+``arc`` console script via ``[project.scripts]``.
+"""
 
-install(show_locals=False)
+from src.cli.main import app, main
 
-app = typer.Typer(
-    name="arc",
-    add_completion=False,
-    rich_markup_mode="rich",
-    help="ARC — Action & Reasoning Core",
-    no_args_is_help=True,
-)
-
-
-# _ = app.command()(run)
-
-
-_ = app.command()(doctor)
-
-app.add_typer(
-    models_app,
-    name="models",
-    help="Download, search, and manage local GGUF models.",
-)
+__all__ = ["app", "main"]
 
 if __name__ == "__main__":
-    app()
+    main()

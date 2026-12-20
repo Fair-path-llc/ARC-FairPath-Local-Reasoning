@@ -9,11 +9,11 @@ import json
 import os
 import re
 import time
-import requests
-
 from dataclasses import dataclass, field
 from typing import Any
 from urllib.parse import unquote, urlencode
+
+import requests
 from bs4 import BeautifulSoup
 
 

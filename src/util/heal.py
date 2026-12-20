@@ -1,66 +1,108 @@
+"""Helpers for inspecting and repairing the ARC ``.env`` file.
+
+The previous implementation decided whether a line was "known" with a
+substring test (``key in line``), so ``LOG_LEVEL_EXTRA=1`` matched
+``LOG_LEVEL`` and any comment mentioning a key counted as present. Parsing is
+now exact: a line is ``KEY``/``VALUE`` only when it splits on the first ``=``.
+"""
+
 from collections.abc import Iterable
 
-from src.constants import ENV_PATH, DEFAULT_DOT_ENV
+from src.constants import DEFAULT_DOT_ENV, ENV_PATH
 
 
 def ensure_dot_env() -> bool:
-    """Test if the '.env' exstists"""
+    """Return True when the ARC ``.env`` file exists."""
     return ENV_PATH.exists()
 
 
+def parse_env_line(line: str) -> tuple[str, str] | None:
+    """Parse one ``KEY=value`` line.
+
+    Returns ``None`` for blank lines, comments, and anything without ``=``.
+    Quotes around the value are stripped.
+    """
+    stripped = line.strip()
+
+    if not stripped or stripped.startswith("#") or "=" not in stripped:
+        return None
+
+    key, _, value = stripped.partition("=")
+    key = key.strip()
+
+    if not key:
+        return None
+
+    return key, value.strip().strip('"').strip("'")
+
+
 def find_key(text: str, keys: Iterable[str]) -> str | None:
-    return next((k for k in keys if k in text), None)
+    """Return the key declared by *text*, if it is one of *keys*.
 
-
-def check_missing_dot_env_entrys():
+    Exact match only -- see the module docstring for why substring matching
+    was a bug.
     """
-    Check for missing or wrong '.env' entrys.
+    parsed = parse_env_line(text)
 
-    :returns: tuple[list,list] of first wrong lines and second the missing entrys.
+    if parsed is None:
+        return None
+
+    key = parsed[0]
+    return key if key in keys else None
+
+
+def check_missing_dot_env_entrys() -> tuple[list[str], list[str]]:
+    """Compare the current ``.env`` against :data:`DEFAULT_DOT_ENV`.
+
+    :returns: ``(wrong, missing)`` where *wrong* holds lines whose key is
+        unknown and *missing* holds default keys absent from the file. Both
+        are always lists, so callers no longer have to handle ``None``.
     """
+    wrong: list[str] = []
+    present: set[str] = set()
 
-    _w = []
-    _e = []
+    expected = DEFAULT_DOT_ENV.keys()
 
-    _d_env_keys = DEFAULT_DOT_ENV.keys()
+    with ENV_PATH.open(encoding="utf-8") as handle:
+        for line in handle:
+            parsed = parse_env_line(line)
 
-    with ENV_PATH.open() as f:
-        for l in f:
-            l = l.strip()
+            if parsed is None:
+                # Blank lines and comments are neither right nor wrong.
+                continue
 
-            _key = find_key(l, _d_env_keys)
+            key = parsed[0]
 
-            if not _key:  # Wrong entrys
-                _w.append(l)
-
+            if key in expected:
+                present.add(key)
             else:
-                _e.append(_key)  # append exsisting
+                wrong.append(line.strip())
 
-    if len(_d_env_keys) == len(_e) and len(_w) == 0:  # fast path
-        return _w, None
+    missing = [key for key in expected if key not in present]
 
-    _m_n = []
-
-    for e in _d_env_keys:
-        if e not in _e:
-            _m_n.append(e)
-
-    return _w, _m_n
+    return wrong, missing
 
 
-def repair_dot_env(missing: list[str], wrong: list[str]):
+def repair_dot_env(missing: list[str], wrong: list[str]) -> None:
+    """Drop *wrong* keys from ``.env`` and append *missing* ones with defaults."""
     if not ENV_PATH.exists():
-        ENV_PATH.write_text("")
+        ENV_PATH.parent.mkdir(parents=True, exist_ok=True)
+        ENV_PATH.write_text("", encoding="utf-8")
 
-    _lines = ENV_PATH.read_text().splitlines()
-    _l_out = _lines.copy()
+    lines = ENV_PATH.read_text(encoding="utf-8").splitlines()
 
-    for l in _lines:
-        if l in wrong:
-            _l_out.remove(l)
+    drop = set(wrong)
+    kept = [line for line in lines if line.strip() not in drop]
 
-    for m in missing:
-        default_value = DEFAULT_DOT_ENV.get(m, "")
-        _l_out.append(f'{m} = "{default_value}"')
+    existing = {
+        parsed[0] for parsed in (parse_env_line(line) for line in kept) if parsed
+    }
 
-    ENV_PATH.write_text("\n".join(_l_out) + "\n")
+    for key in missing:
+        if key in existing:
+            continue
+
+        default_value = DEFAULT_DOT_ENV.get(key, "")
+        kept.append(f'{key}="{default_value}"')
+
+    ENV_PATH.write_text("\n".join(kept) + "\n", encoding="utf-8")

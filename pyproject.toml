@@ -1,26 +1,84 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
 [project]
-name = "arc"
+name = "arc-fairpath"
 version = "0.1.0"
-description = "Add your description here"
+description = "ARC — Action & Reasoning Core: a local-first agent runtime for small models"
 readme = "README.md"
-requires-python = ">=3.14"
+requires-python = ">=3.11"
+license = { text = "Proprietary" }
+authors = [{ name = "FairPath LLC" }]
+keywords = ["agents", "llm", "local-first", "llama.cpp", "reasoning"]
+classifiers = [
+    "Private :: Do Not Upload",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+]
 dependencies = [
     "beautifulsoup4>=4.15.0",
     "dotenv>=0.9.9",
     "huggingface-hub>=1.16.4",
     "llama-cpp-python>=0.3.23",
-    "matplotlib>=3.10.9",
     "prompt-toolkit>=3.0.52",
     "psutil>=7.2.2",
-    "pytest>=9.1.1",
     "questionary>=2.1.1",
     "requests>=2.34.2",
     "restrictedpython>=8.1",
     "rich>=15.0.0",
-    "sentence-transformers>=5.5.1",
     "textual>=8.2.7",
     "typer>=0.25.1",
 ]
+
+[project.optional-dependencies]
+# Declared in the original dependency list but imported nowhere in the
+# codebase. Kept out of the default install so `pip install .` stays lean;
+# move them back to `dependencies` when they are actually used.
+experimental = [
+    "matplotlib>=3.10.9",
+    "sentence-transformers>=5.5.1",
+]
+dev = [
+    "pytest>=9.1.1",
+    "pytest-cov>=6.0.0",
+    "ruff>=0.6.0",
+]
+
+[project.scripts]
+arc = "src.cli.main:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = "-ra"
+filterwarnings = ["error::DeprecationWarning:src.*"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B"]
+ignore = [
+    "E501",   # long lines are not a correctness or build signal
+    "B008",   # typer.Argument()/Option() in defaults is the documented pattern
+    "B018",   # Agent.set_state uses property-side-effects by design (see TODO)
+]
+
+[tool.ruff.lint.isort]
+# Without this, ruff infers first-party-ness and different versions disagree
+# about whether `src.*` is first- or third-party, which flips I001 on and off.
+known-first-party = ["src"]
+
+[tool.ruff.lint.per-file-ignores]
+"legacy/*" = ["ALL"]
+"examples/*" = ["ALL"]
 
 [tool.basedpyright]
 typeCheckingMode = "standard"

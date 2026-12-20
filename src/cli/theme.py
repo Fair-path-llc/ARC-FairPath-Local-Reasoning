@@ -1,10 +1,11 @@
 from typing import Literal
+
 from rich.console import Console, RenderableType
-from rich.theme import Theme
-from rich.style import Style
 from rich.panel import Panel
-from rich.text import Text
 from rich.rule import Rule
+from rich.style import Style
+from rich.text import Text
+from rich.theme import Theme
 
 # Core palette from the ARC logo
 ARC_BG = "#050507"

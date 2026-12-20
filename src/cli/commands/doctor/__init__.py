@@ -1,11 +1,10 @@
-import typer
 import questionary
-
+import typer
 from rich.console import Console
 from rich.table import Table
 
-from src.cli.types import DoctorCheck
 from src.cli.commands.doctor.env import env_check, fix_env
+from src.cli.types import DoctorCheck
 
 console = Console()
 

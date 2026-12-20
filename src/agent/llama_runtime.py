@@ -47,14 +47,14 @@ import asyncio
 import hashlib
 import logging
 import os
-import time
 import threading
-import psutil
+import time
+from collections.abc import AsyncIterator, Iterator, Sequence
 from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass, field, replace
 from typing import Any
-from collections.abc import AsyncIterator, Iterator, Sequence
 
+import psutil
 from llama_cpp import Llama, LlamaState
 
 log = logging.getLogger(__name__)
@@ -93,7 +93,7 @@ class HardwareProfile:
             from llama_cpp import llama_supports_gpu_offload  # type: ignore
 
             gpu = llama_supports_gpu_offload()
-        except ImportError, AttributeError:
+        except (ImportError, AttributeError):
             gpu = False
 
         profile = cls(

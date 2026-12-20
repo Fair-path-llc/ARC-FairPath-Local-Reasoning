@@ -1,7 +1,12 @@
-from dataclasses import dataclass, field
-from typing import Any, Callable
+from __future__ import annotations
 
-from src.agent.memory import Session, WorkingMemory
+from dataclasses import dataclass, field
+from typing import TYPE_CHECKING, Any, Callable
+
+if TYPE_CHECKING:
+    # Annotation-only: schema is imported by memory, so importing memory here
+    # at runtime would close an import cycle.
+    from src.agent.memory import Session, WorkingMemory
 
 
 # TODO: Make name and system prompt of config actually do something
@@ -64,7 +69,9 @@ class Artifact:
 @dataclass(slots=True)
 class ToolResult:
     success: bool
-    time: float
+    # Wall-clock seconds the tool spent. Optional so that call sites which do
+    # not measure duration stay valid; emitters that can measure pass it.
+    time: float = 0.0
     summary: str = ""
     data: dict[str, Any] = field(default_factory=dict)
     artifacts: list[Artifact] = field(default_factory=list)

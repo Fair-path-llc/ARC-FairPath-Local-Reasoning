@@ -6,7 +6,8 @@ from dataclasses import dataclass, field
 from enum import Enum, auto
 from typing import Any, Callable, Generic, TypeVar
 
-from src.agent.memory import AgentState, Session, WorkingMemory
+# NOTE: memory -> events is the only direction allowed. Importing memory
+# types here created a cycle (memory imports EventBus at runtime).
 from src.agent.roles import ValidationResult
 from src.agent.schema import ToolResult
 
