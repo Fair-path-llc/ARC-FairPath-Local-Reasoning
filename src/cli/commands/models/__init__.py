@@ -16,8 +16,8 @@ from rich.table import Table
 
 from src.cli.theme import arc_rule, arc_status, console
 from src.util.models import (
-    Model,
     QUANTS,
+    Model,
     download_gguf,
     download_gguf_file,
     get_model_store_dir,
