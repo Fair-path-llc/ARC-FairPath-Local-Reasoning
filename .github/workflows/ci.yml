@@ -13,6 +13,9 @@ concurrency:
 permissions:
   contents: read
 
+env:
+  COLUMNS: "120"
+
 jobs:
   lint:
     name: Lint (ruff)
@@ -25,8 +28,20 @@ jobs:
       - name: Install ruff
         run: python -m pip install --upgrade pip ruff
       - name: ruff check
-        run: ruff check src cli.py tools
-      - name: ruff format --check
+        run: |
+          set +e
+          ruff check src cli.py tools > /tmp/lint.log 2>&1
+          status=$?
+          cat /tmp/lint.log
+          if [ $status -ne 0 ]; then
+            # Surface the failure as an annotation: full logs are not always
+            # retrievable from restricted networks, annotations are.
+            head -c 3000 /tmp/lint.log | while IFS= read -r line; do
+              [ -n "$line" ] && echo "::error::$line"
+            done
+          fi
+          exit $status
+      - name: ruff format --check (advisory)
         run: ruff format --check src cli.py tools
         continue-on-error: true
 
@@ -41,9 +56,10 @@ jobs:
       - name: Install Python-only dependencies
         run: |
           python -m pip install --upgrade pip
-          # llama-cpp-python is a compiled extension; the test-suite stubs it.
+          # llama-cpp-python is a compiled extension; tools/import_check.py
+          # stubs it so the import graph is still verifiable here.
           pip install "typer>=0.12" rich questionary python-dotenv psutil \
-                      huggingface-hub requests beautifulsoup4 RestrictedPython pytest
+                      huggingface-hub requests beautifulsoup4 RestrictedPython
       - name: Every module must import
         run: python tools/import_check.py
 
@@ -66,4 +82,16 @@ jobs:
                       huggingface-hub requests beautifulsoup4 RestrictedPython \
                       pytest pytest-cov
       - name: Run tests
-        run: python -m pytest tests -q --cov=src --cov-report=term-missing
+        env:
+          PYTHONPATH: ${{ github.workspace }}
+        run: |
+          set +e
+          python -m pytest tests -q --cov=src --cov-report=term-missing > /tmp/test.log 2>&1
+          status=$?
+          cat /tmp/test.log
+          if [ $status -ne 0 ]; then
+            tail -c 3000 /tmp/test.log | while IFS= read -r line; do
+              [ -n "$line" ] && echo "::error::$line"
+            done
+          fi
+          exit $status

@@ -20,6 +20,13 @@ import importlib
 import pkgutil
 import sys
 import types
+from pathlib import Path
+
+# Running `python tools/import_check.py` puts tools/ on sys.path, not the repo
+# root, so `import src` would fail unless the package happens to be installed.
+REPO_ROOT = Path(__file__).resolve().parents[1]
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
 
 
 def install_llama_cpp_stub() -> None:
