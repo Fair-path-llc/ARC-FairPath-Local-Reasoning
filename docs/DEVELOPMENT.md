@@ -78,6 +78,7 @@ broken module.
 - All 42 `src.*` modules import cleanly.
 - 117 tests pass; `ruff` is clean.
 - CLI help, `models list`, `models remove`, `doctor`, `doctor --fix` (idempotent).
+- CI green on GitHub runners: ruff, import graph, and tests on 3.11/3.12/3.13.
 - Sandbox `run_bash` input validation and elapsed-time recording.
 - Config parsing, `.env` loading precedence, workspace path-escape rejection.
 
