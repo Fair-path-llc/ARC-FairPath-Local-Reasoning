@@ -7,3 +7,12 @@ IDEA_BRANDING.md
 run_logs
 launch.json
 settings.json
+# Build / test / tooling artifacts
+build/
+dist/
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/

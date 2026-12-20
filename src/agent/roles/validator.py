@@ -1,16 +1,24 @@
+"""Task validator role.
+
+Decides whether the agent is done, should keep going, or needs to replan,
+based on the plan that was executed and the tool result it produced.
+"""
+
+from __future__ import annotations
+
 import json
 from dataclasses import dataclass
-from typing import Optional
-from typing import Literal
-
-from sympy.polys.polyconfig import query
+from typing import TYPE_CHECKING, Literal, Optional
 
 from src.agent.llama_runtime import LlamaRuntime
-from src.agent.memory import AgentState
-from src.agent.roles import build_validator_prompt
-from src.agent.types import BaseRole
-from src.agent.schema import ToolResult
 from src.agent.roles.planner import Plan
+from src.agent.schema import ToolResult
+from src.agent.types import BaseRole
+
+if TYPE_CHECKING:
+    # Import-time cycle guard: src.agent.memory imports from src.agent.roles,
+    # so roles must not import memory at runtime. Only annotations need it.
+    from src.agent.memory import Session
 
 
 VALIDATE_PROMPT = """
@@ -39,9 +47,71 @@ class ValidationResult:
     reason: str
     missing: Optional[list[str]] = None
 
-    def __post_init__(self):
+    def __post_init__(self) -> None:
         if self.missing is None:
             self.missing = []
+
+
+def build_validator_prompt(
+    session: Session,
+    plan: Plan,
+    result: ToolResult,
+) -> str:
+    """Render the validator prompt for one executed step.
+
+    Takes explicit inputs instead of reading ambient state — the previous
+    implementation referenced an undefined ``state`` name, so it could
+    never have produced a prompt.
+    """
+    # Session.initial_memory is the extracted intent/goals for this run.
+    memory = getattr(session, "initial_memory", None)
+    goal = getattr(memory, "intent", "") or getattr(session, "query", "")
+
+    goals = list(getattr(memory, "goals", []) or [])
+    constraints = list(getattr(memory, "constrains", []) or [])
+    facts = list(getattr(memory, "facts", []) or [])
+
+    artifacts = [
+        {
+            "type": a.type,
+            "name": a.name,
+            "description": a.description,
+            "tags": a.tags[:4] if a.tags else [],
+            "path": a.path,
+        }
+        for a in result.artifacts
+    ]
+
+    return f"""
+GOAL:
+{goal}
+
+STATE:
+status: {getattr(session, "state", "")}
+step_index: {getattr(session, "step_index", 0)}
+
+GOALS:
+{json.dumps(goals, ensure_ascii=False)}
+
+CONSTRAINTS:
+{json.dumps(constraints, ensure_ascii=False)}
+
+KNOWN_FACTS:
+{json.dumps(facts, ensure_ascii=False)}
+
+LAST_ACTION:
+tool: {plan.tool}
+reason: {plan.reason}
+input: {json.dumps(plan.input, ensure_ascii=False, separators=(",", ":"))}
+
+LAST_RESULT:
+success: {str(result.success).lower()}
+summary: {result.summary}
+data: {json.dumps(result.data, ensure_ascii=False, separators=(",", ":"))}
+
+RESULT_ARTIFACTS:
+{json.dumps(artifacts, ensure_ascii=False, indent=2)}
+"""
 
 
 class Validator(BaseRole[ValidationResult]):
@@ -53,49 +123,11 @@ class Validator(BaseRole[ValidationResult]):
     ) -> None:
         super().__init__(runtime, tokens, temperature)
 
-    async def run(self, query: str) -> T:
-        query = self.build_validator_prompt()
-
-        return await super().run(query)
-
-    def build_validator_prompt(result: ToolResult, plan: Plan) -> str:
-        artifact_block = (
-            [
-                {
-                    "type": a.type,
-                    "name": a.name,
-                    "description": a.description,
-                    "tags": a.tags[:4] if a.tags else [],
-                    "path": a.path,
-                }
-                for a in result.artifacts
-            ]
-            if result.artifacts
-            else "No artifacts returned"
-        )
-
-        return f"""
-    GOAL:
-    {state.intent or state.cleaned_input or state.raw_input}
-
-    STATE:
-    status: {state.status}
-    step_index: {state.step_index}
-    error: {state.error or ""}
-
-    CONTEXT:
-    {state.compact_prompt()}
-
-    LAST_ACTION:
-    tool: {plan.tool}
-    reason: {plan.reason}
-    input: {json.dumps(plan.input, ensure_ascii=False, separators=(",", ":"))}
-
-    LAST_RESULT:
-    success: {str(result.success).lower()}
-    summary: {result.summary}
-    data: {json.dumps(result.data, ensure_ascii=False, separators=(",", ":"))}
-
-    RESULT_ARTIFACTS:
-    {json.dumps(artifact_block, ensure_ascii=False, indent=2)}
-    """
+    async def run(  # type: ignore[override]
+        self,
+        session: Session,
+        plan: Plan,
+        result: ToolResult,
+    ) -> ValidationResult:
+        prompt = build_validator_prompt(session, plan, result)
+        return await super().run(prompt)

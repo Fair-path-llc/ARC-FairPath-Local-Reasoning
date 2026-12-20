@@ -1,5 +1,6 @@
 from dataclasses import dataclass
-from src.types import BaseRole
+
+from src.agent.types import BaseRole
 
 ANSWER_SYNTHESIZER_PROMPT = """
 ROLE: answer synthesizer and presenter

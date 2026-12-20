@@ -1,17 +1,18 @@
 import json
 import re
+from dataclasses import fields
 from typing import (
-    TypeVar,
-    Generic,
     Any,
+    Generic,
     Literal,
     Protocol,
+    TypeVar,
+    cast,
     get_args,
     get_origin,
     get_type_hints,
 )
-from dataclasses import fields
-from typing import cast
+
 from src.agent.llama_runtime import LlamaRuntime
 from src.agent.profiles import ModelProfile
 from src.assets import json_grammar
@@ -201,7 +202,7 @@ class BaseRole(Generic[T]):
         """
         try:
             return self.parse_content(content)
-        except json.JSONDecodeError, TypeError, KeyError:
+        except (json.JSONDecodeError, TypeError, KeyError):
             return self._partial(content)
 
     @property

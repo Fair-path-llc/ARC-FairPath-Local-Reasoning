@@ -112,7 +112,7 @@ def _takes_no_required_args(tool: Callable) -> bool:
 
     try:
         sig = inspect.signature(tool)
-    except TypeError, ValueError:
+    except (TypeError, ValueError):
         return False  # unknown signature — assume it needs input, safer default
 
     for p in sig.parameters.values():

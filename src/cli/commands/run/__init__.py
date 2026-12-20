@@ -11,7 +11,7 @@ from rich.table import Table
 from rich.text import Text
 
 from src.agent import Agent, AgentConfig
-from src.events import Event, EventType
+from src.agent.events import Event, EventType
 from src.cli.theme import arc_status
 from src.util.models import list_models, resolve_model_path
 
@@ -685,7 +685,7 @@ async def _run(query: str, model: str, *, debug: bool = False):
     except Exception as e:
         arc_status("error", str(e))
         console.print_exception()
-        raise typer.Exit(1)
+        raise typer.Exit(1) from e
 
 
 def run(

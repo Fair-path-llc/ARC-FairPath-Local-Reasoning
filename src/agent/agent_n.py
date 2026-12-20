@@ -1,29 +1,41 @@
-from dataclasses import dataclass, field
 import difflib
-from pathlib import Path
-from typing import Any, Callable
+import inspect
 import logging
-
-from src.agent.llama_runtime import LlamaRuntime
-
-from src.agent.memory import Session
-from src.agent.roles import (
-    Extractor,
-    Planner,
-    Plan,
-    ValidationResult,
-    Validator,
-    build_validator_prompt,
-    Synthesizer,
-)
-from src.agent.schema import ToolResult
-from src.tools.utils import tool_result_validator
-
-from src.agent.llama_runtime import ModelSource, RuntimeOptions
-from src.agent.policy import SandboxPolicy
-from src.tools.builtin import make_builtin_tools
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Callable
 
 from src.agent.events import EventEmitter
+from src.agent.llama_runtime import LlamaRuntime, ModelSource, RuntimeOptions
+from src.agent.memory import Session, SessionState
+from src.agent.policy import SandboxPolicy
+from src.agent.roles import (
+    Extractor,
+    Plan,
+    Planner,
+    Synthesizer,
+    ValidationResult,
+    Validator,
+)
+from src.agent.schema import ToolResult
+from src.tools.builtin import make_builtin_tools
+from src.tools.utils import tool_result_validator
+
+# Common near-misses a small model reaches for that don't match a registered
+# tool name verbatim (e.g. the planner saying "bash" while the registered tool
+# is "run_bash"). Extend as tools are added or renamed.
+TOOL_ALIASES: dict[str, str] = {
+    "bash": "run_bash",
+    "shell": "run_bash",
+    "sh": "run_bash",
+    "python": "execute_python",
+    "py": "execute_python",
+    "exec": "execute_python",
+    "read": "read_file",
+    "cat": "read_file",
+    "write": "write_file",
+    "save": "write_file",
+}
 
 logger = logging.getLogger("agent")
 
@@ -58,7 +70,19 @@ class Agent(LlamaRuntime):
     ):
         super().__init__(config.model, config.runtime)
         self._config = config
-        self._config.tools = make_builtin_tools(self, self._config.sandbox_policy)
+
+        # Previously this overwrote config.tools outright, so a caller's own
+        # tools were silently dropped, and `builtin_tools=False` had no effect.
+        merged: dict[str, Callable] = {}
+
+        if config.builtin_tools:
+            for tool in make_builtin_tools(self, self._config.sandbox_policy):
+                merged[getattr(tool, "__name__", repr(tool)).lower()] = tool
+
+        for tool in config.tools:
+            merged[getattr(tool, "__name__", repr(tool)).lower()] = tool
+
+        self._config.tools = list(merged.values())
         self._extractor = Extractor(self)
         self._planner = Planner(
             self,
@@ -124,8 +148,8 @@ class Agent(LlamaRuntime):
         self.session.set_state.planned
         return _plan
 
-    async def validate(self, query: str):
-        validation_result = await self._validator.run(query)
+    async def validate(self, plan: Plan, result: ToolResult) -> ValidationResult:
+        validation_result = await self._validator.run(self.session, plan, result)
 
         if validation_result.status == "done":
             self.session.set_state.present
@@ -158,24 +182,90 @@ class Agent(LlamaRuntime):
         else:
             self.session.set_state.working
 
+        return validation_result
+
     async def synth(self, query: str):
         return await self._synth.run(query)
 
     async def act(self, plan: Plan) -> ToolResult:
-        """Execute the plan step produced by the planner."""
+        """Execute the plan step produced by the planner.
 
-        pass
+        Resolves the planner's tool name (exact -> alias -> fuzzy) and calls
+        it with the planner's ``input`` mapping. Every path returns a
+        ToolResult so the loop never sees a bare ``None``.
+        """
+        requested = str(plan.tool).strip()
+
+        # The planner is allowed to signal completion instead of calling a tool.
+        if requested.lower() == "finish":
+            if self.session is not None:
+                self.session.set_state.present
+            return ToolResult(success=True, summary="planner signalled finish")
+
+        resolved = self._resolve_tool_name(requested)
+
+        if resolved is None:
+            return ToolResult(
+                success=False,
+                summary=f"unknown tool: {requested}",
+                data={
+                    "tool": requested,
+                    "known_tools": sorted(self._tool_map),
+                },
+            )
+
+        tool = self._tool_map[resolved]
+
+        try:
+            raw = tool(**plan.input)
+            if inspect.isawaitable(raw):
+                raw = await raw
+            tool_result_validator(raw, resolved)
+        except Exception as exc:
+            logger.warning("tool %s failed: %s", resolved, exc)
+            return ToolResult(
+                success=False,
+                summary=f"tool {resolved} raised {type(exc).__name__}: {exc}",
+                data={"tool": resolved},
+            )
+
+        result: ToolResult = raw
+
+        if result.artifacts:
+            self.session.artifacts.extend(result.artifacts)
+
+        return result
 
     async def present(self):
-        pass
+        # TODO: surface the synthesized answer to the user.
+        return None
 
     async def run(self, query: str):
         self.session = await Session.new(query, self._extractor)
         self.event = EventEmitter.with_agent_started(self.session.id)
 
+        last_signature: tuple[str, str] | None = None
+        repeats = 0
+
         while not self._stop_condition():
+            self.session.step_index += 1
+
             _plan = await self.plan(query)
             result = await self.act(_plan)
-            validation = await self.validate(_plan, result)
+            await self.validate(_plan, result)
+
+            # Break out of loops where the model keeps requesting the exact
+            # same tool call — a common failure mode for small models.
+            signature = (str(_plan.tool), repr(sorted(_plan.input.items())))
+            repeats = repeats + 1 if signature == last_signature else 0
+            last_signature = signature
+
+            if repeats >= self._config.max_consecutive_same_tool_call:
+                logger.warning("aborting: repeated identical tool call %r", signature[0])
+                self.session.set_state.error
+                break
+
+            if self.session.state in (SessionState.PRESENT, SessionState.DONE):
+                break
 
         return self.session

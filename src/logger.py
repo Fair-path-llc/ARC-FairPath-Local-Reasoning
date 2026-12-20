@@ -2,13 +2,12 @@ import logging
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
-
 from src.constants import (
     LOG_BACKUP_COUNT,
-    LOG_LEVEL,
-    LOG_FILE,
     LOG_CONSOLE,
+    LOG_FILE,
     LOG_JSON,
+    LOG_LEVEL,
     LOG_MAX_BYTES,
     LOG_ROTATE,
 )

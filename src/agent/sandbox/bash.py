@@ -3,10 +3,11 @@ from __future__ import annotations
 import os
 import shlex
 import subprocess
+import time
 from pathlib import Path
 
+from src.agent.policy import DEFAULT_POLICY, Permission, SandboxPolicy
 from src.agent.schema import ToolResult
-from src.agent.policy import Permission, SandboxPolicy, DEFAULT_POLICY
 
 # ── command → permission mapping ──────────────────────────────────────────────
 #
@@ -177,13 +178,19 @@ def _run_bash_sync(
 ) -> ToolResult:
     command = command.strip()
     if not command:
-        return ToolResult(False, "empty command", {"command": command})
+        return ToolResult(
+            success=False, summary="empty command", data={"command": command}
+        )
 
     # Validate shell syntax before anything else
     try:
         shlex.split(command)
     except ValueError as exc:
-        return ToolResult(False, f"invalid shell syntax: {exc}", {"command": command})
+        return ToolResult(
+            success=False,
+            summary=f"invalid shell syntax: {exc}",
+            data={"command": command},
+        )
 
     # Classify every token against the permission map
     hits = _classify_command(command)
@@ -226,7 +233,9 @@ def _run_bash_sync(
     try:
         work_dir = _resolve_safe_cwd(cwd)
     except ValueError as exc:
-        return ToolResult(False, str(exc), {"command": command})
+        return ToolResult(
+            success=False, summary=str(exc), data={"command": command}
+        )
 
     env = {
         "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
@@ -236,6 +245,8 @@ def _run_bash_sync(
     }
 
     wrapped = f"bash -lc {shlex.quote(command)}"
+
+    started = time.perf_counter()
 
     try:
         proc = subprocess.run(
@@ -261,6 +272,7 @@ def _run_bash_sync(
 
         return ToolResult(
             success=(proc.returncode == 0),
+            time=time.perf_counter() - started,
             summary=summary,
             data={
                 "command": command,
@@ -273,16 +285,18 @@ def _run_bash_sync(
 
     except subprocess.TimeoutExpired:
         return ToolResult(
-            False,
-            "command timed out",
-            {"command": command, "timeout": timeout},
+            success=False,
+            time=time.perf_counter() - started,
+            summary="command timed out",
+            data={"command": command, "timeout": timeout},
         )
 
     except Exception as exc:
         return ToolResult(
-            False,
-            f"run_bash failed: {exc}",
-            {"command": command},
+            success=False,
+            time=time.perf_counter() - started,
+            summary=f"run_bash failed: {exc}",
+            data={"command": command},
         )
 
 

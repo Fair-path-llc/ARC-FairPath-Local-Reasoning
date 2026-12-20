@@ -1,6 +1,6 @@
 from typing import Any
 
-from src.schema import ToolResult
+from src.agent.schema import ToolResult
 
 
 class ToolResultError(Exception):

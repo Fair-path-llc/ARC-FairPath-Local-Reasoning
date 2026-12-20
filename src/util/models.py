@@ -3,12 +3,18 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from enum import Enum
 from pathlib import Path
-from typing import override
+
+try:  # Python >= 3.12
+    from typing import override
+except ImportError:  # pragma: no cover - Python 3.11 fallback
+
+    def override(func):  # type: ignore[misc]
+        """No-op stand-in for :func:`typing.override` on Python < 3.12."""
+        return func
 
 from huggingface_hub import HfApi, hf_hub_download, snapshot_download  # pyright: ignore[reportUnknownVariableType]
 
 from src.constants import LLM_MODEL_STORE
-
 
 api = HfApi()
 

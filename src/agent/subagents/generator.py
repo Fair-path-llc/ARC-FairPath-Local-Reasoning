@@ -3,8 +3,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Literal
 
-from src.llama_runtime import LlamaRuntime
-from src.types import BaseRole
+from src.agent.llama_runtime import LlamaRuntime
+from src.agent.types import BaseRole
 
 GenerationKind = Literal[
     "code",

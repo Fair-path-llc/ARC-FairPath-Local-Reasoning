@@ -1,32 +1,32 @@
 from __future__ import annotations
 
 import ast
-from io import StringIO
-import math
 import json
-import re
-import statistics
+import math
 import multiprocessing as mp
-from multiprocessing.connection import Connection
+import re
 import resource
+import statistics
 import sys
+import time
 import traceback
 import warnings
+from io import StringIO
+from multiprocessing.connection import Connection
 
-from RestrictedPython.Guards import safe_builtins, guarded_iter_unpack_sequence
-from RestrictedPython.Eval import default_guarded_getiter, default_guarded_getitem
+from RestrictedPython.Eval import default_guarded_getitem, default_guarded_getiter
+from RestrictedPython.Guards import guarded_iter_unpack_sequence, safe_builtins
 
-from src.schema import ToolResult
-
-from src.sandbox.allowlist import (
-    SAFE_BUILTINS,
+from src.agent.policy import DEFAULT_POLICY, SandboxPolicy
+from src.agent.sandbox.allowlist import (
+    BLOCKED_ATTRS,
     DANGEROUS,
     MAX_MEMORY_MB,
+    SAFE_BUILTINS,
     TIMEOUT_SECONDS,
-    BLOCKED_ATTRS,
     build_python_profile,
 )
-from src.policy import SandboxPolicy, DEFAULT_POLICY
+from src.agent.schema import ToolResult
 
 
 def _make_safe_import(safe_modules: frozenset[str]):
@@ -206,6 +206,7 @@ def run_python(code: str, policy: SandboxPolicy | None = None) -> ToolResult:
 
     parent_conn, child_conn = mp.Pipe()
     process = mp.Process(target=_worker, args=(code, child_conn, profile))
+    started = time.perf_counter()
     process.start()
     child_conn.close()
 
@@ -215,33 +216,44 @@ def run_python(code: str, policy: SandboxPolicy | None = None) -> ToolResult:
         process.kill()
         process.join()
         return ToolResult(
-            False,
-            "running python code failed",
-            {"error": "Execution timed out"},
+            success=False,
+            time=time.perf_counter() - started,
+            summary="running python code failed",
+            data={"error": "Execution timed out"},
         )
 
     if not parent_conn.poll():
         return ToolResult(
-            False,
-            "running python code failed",
-            {"error": "No output returned from worker"},
+            success=False,
+            time=time.perf_counter() - started,
+            summary="running python code failed",
+            data={"error": "No output returned from worker"},
         )
 
     result = parent_conn.recv()
     parent_conn.close()
 
     if not isinstance(result, dict):
-        return ToolResult(False, "running python code failed", {"result": result})
+        return ToolResult(
+            success=False,
+            time=time.perf_counter() - started,
+            summary="running python code failed",
+            data={"result": result},
+        )
+
+    elapsed = time.perf_counter() - started
 
     if result.get("success"):
         return ToolResult(
-            True,
-            "ran python code successfully",
-            {"result": result},
+            success=True,
+            time=elapsed,
+            summary="ran python code successfully",
+            data={"result": result},
         )
-    else:
-        return ToolResult(
-            False,
-            "running python code failed",
-            {"result": result},
-        )
+
+    return ToolResult(
+        success=False,
+        time=elapsed,
+        summary="running python code failed",
+        data={"result": result},
+    )
