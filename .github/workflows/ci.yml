@@ -36,8 +36,9 @@ jobs:
           if [ $status -ne 0 ]; then
             # Surface the failure as an annotation: full logs are not always
             # retrievable from restricted networks, annotations are.
-            head -c 3000 /tmp/lint.log | while IFS= read -r line; do
-              [ -n "$line" ] && echo "::error::$line"
+            echo "::error::ruff exited $status"
+            grep -E "^[^ ].*:[0-9]+:[0-9]+:" /tmp/lint.log | while IFS= read -r line; do
+              [ -n "$line" ] && echo "::error::LINT: $line"
             done
           fi
           exit $status
@@ -61,7 +62,18 @@ jobs:
           pip install "typer>=0.12" rich questionary python-dotenv psutil \
                       huggingface-hub requests beautifulsoup4 RestrictedPython
       - name: Every module must import
-        run: python tools/import_check.py
+        run: |
+          set +e
+          python tools/import_check.py > /tmp/import.log 2>&1
+          status=$?
+          cat /tmp/import.log
+          if [ $status -ne 0 ]; then
+            echo "::error::import_check exited $status"
+            tail -n 20 /tmp/import.log | while IFS= read -r line; do
+              [ -n "$line" ] && echo "::error::IMPORT: $line"
+            done
+          fi
+          exit $status
 
   test:
     name: Tests (Python ${{ matrix.python-version }})
@@ -90,8 +102,10 @@ jobs:
           status=$?
           cat /tmp/test.log
           if [ $status -ne 0 ]; then
-            tail -c 3000 /tmp/test.log | while IFS= read -r line; do
-              [ -n "$line" ] && echo "::error::$line"
+            echo "::error::pytest exited $status ($(wc -l < /tmp/test.log) lines)"
+            # Whole lines, not a byte slice, so the final summary survives.
+            tail -n 40 /tmp/test.log | while IFS= read -r line; do
+              [ -n "$line" ] && echo "::error::TEST: $line"
             done
           fi
           exit $status

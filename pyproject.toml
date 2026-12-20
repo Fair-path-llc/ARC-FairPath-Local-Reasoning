@@ -71,6 +71,11 @@ ignore = [
     "B018",   # Agent.set_state uses property-side-effects by design (see TODO)
 ]
 
+[tool.ruff.lint.isort]
+# Without this, ruff infers first-party-ness and different versions disagree
+# about whether `src.*` is first- or third-party, which flips I001 on and off.
+known-first-party = ["src"]
+
 [tool.ruff.lint.per-file-ignores]
 "legacy/*" = ["ALL"]
 "examples/*" = ["ALL"]
