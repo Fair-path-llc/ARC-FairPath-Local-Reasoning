@@ -1,5 +1,8 @@
 .env
-models
+# Anchor to the repo root: an unanchored `models` also matched the
+# src/cli/commands/models source package and silently kept it out of git.
+/models
+*.gguf
 .venv
 __pycache__
 IDEA_BRANDING.md
