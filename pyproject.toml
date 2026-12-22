@@ -15,9 +15,9 @@ dependencies = [
     "pytest>=9.1.1",
     "questionary>=2.1.1",
     "requests>=2.34.2",
-    "restrictedpython>=8.1",
+    "restrictedpython>=8.4",
     "rich>=15.0.0",
-    "sentence-transformers>=5.5.1",
+    "sentence-transformers>=5.6.0",
     "textual>=8.2.7",
     "typer>=0.25.1",
 ]
